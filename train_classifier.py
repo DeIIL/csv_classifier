@@ -115,7 +115,7 @@ def build_model(C: float = 1.0) -> Pipeline:
                             TfidfVectorizer(
                                 analyzer="word",
                                 ngram_range=(1, 2),
-                                min_df=2,
+                                min_df=1,
                                 sublinear_tf=True,
                             ),
                         ),
@@ -124,7 +124,7 @@ def build_model(C: float = 1.0) -> Pipeline:
                             TfidfVectorizer(
                                 analyzer="char_wb",
                                 ngram_range=(3, 5),
-                                min_df=2,
+                                min_df=1,
                                 sublinear_tf=True,
                             ),
                         ),

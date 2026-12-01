@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 
 import export_android  # noqa: E402
-from csv_classifier.description_normalizer import normalize_description  # noqa: E402
+from csv_classifier.description_normalizer import model_text  # noqa: E402
 from dataset_generator.descriptions import REAL_MERCHANT_BLOCKLIST, is_blocked  # noqa: E402
 
 
@@ -24,7 +24,7 @@ def _predict_from_json(modelo: dict, descricao: str) -> np.ndarray:
     from sklearn.feature_extraction.text import TfidfVectorizer
 
     partes = []
-    texto = normalize_description(descricao)
+    texto = model_text(descricao)
     for vet in modelo["vetorizadores"]:
         analisador = TfidfVectorizer(
             analyzer=vet["analyzer"], ngram_range=tuple(vet["ngram"])
@@ -56,7 +56,7 @@ class TestExportAndroid(unittest.TestCase):
 
     def test_model_json_shape(self):
         m = self.modelo
-        self.assertEqual(m["versao"], 1)
+        self.assertEqual(m["versao"], 2)
         self.assertEqual(len(m["classes"]), 9)
         self.assertEqual(m["limiar_confianca"], 0.30)
         self.assertEqual(m["limiar_margem"], 0.10)
@@ -96,6 +96,14 @@ class TestExportAndroid(unittest.TestCase):
                 self.assertFalse(is_blocked(caso["estabelecimento"]), caso["estabelecimento"])
             self.assertEqual(len(caso["probabilidades"]), 9)
             self.assertTrue(math.isclose(sum(caso["probabilidades"]), 1.0, abs_tol=1e-5))
+
+    def test_golden_carries_model_text(self):
+        for caso in self.golden["casos"]:
+            self.assertEqual(caso["texto_modelo"], model_text(caso["descricao"]))
+        pix = [c for c in self.golden["casos"] if "Pix" in c["descricao"] and "Agência" in c["descricao"]]
+        self.assertTrue(pix)
+        for caso in pix:
+            self.assertNotIn("agencia", caso["texto_modelo"])
 
     def test_golden_covers_edge_cases(self):
         casos = self.golden["casos"]

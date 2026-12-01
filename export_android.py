@@ -34,6 +34,7 @@ from csv_classifier.constants import (  # noqa: E402
 )
 from csv_classifier.description_normalizer import (  # noqa: E402
     extract_merchant_name,
+    model_text,
     normalize_description,
 )
 from csv_classifier.nature_rules import identify_nature  # noqa: E402
@@ -42,7 +43,7 @@ from dataset_generator.descriptions import is_blocked  # noqa: E402
 
 MODEL_PATH = ROOT / "artifacts" / "classifier" / "financial_transaction_classifier.joblib"
 TRAINING_CSV = ROOT / "datasets" / "training" / "transactions_labeled.csv"
-VERSAO = 1
+VERSAO = 2  # v2: entrada do modelo = model_text (sem banco recebedor em Pix/TED)
 N_AMOSTRAS = 280
 SEED = 42
 
@@ -149,6 +150,7 @@ def _caso(model, descricao: str, centavos: int) -> dict:
         "descricao": descricao,
         "valor_centavos": centavos,
         "normalizada": normalizada,
+        "texto_modelo": model_text(descricao),
         "estabelecimento": extract_merchant_name(descricao),
     }
     caso.update(_natureza(descricao, normalizada, centavos))

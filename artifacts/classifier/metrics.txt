@@ -3,33 +3,33 @@ Agrupamento: estabelecimento (3991 grupos)
 Validação: StratifiedGroupKFold 5 folds (shuffle, random_state=42)
 
 Resultados por C (média ± desvio entre folds):
-  C=0.5: macro-F1 0.8166 ± 0.0201 | accuracy 0.8221 ± 0.0279
-  C=1: macro-F1 0.8316 ± 0.0211 | accuracy 0.8393 ± 0.0277
-  C=2: macro-F1 0.8398 ± 0.0242 | accuracy 0.8487 ± 0.0290
-  C=4: macro-F1 0.8427 ± 0.0227 | accuracy 0.8525 ± 0.0270
-  C=8: macro-F1 0.8420 ± 0.0229 | accuracy 0.8524 ± 0.0262
+  C=0.5: macro-F1 0.8311 ± 0.0199 | accuracy 0.8389 ± 0.0240
+  C=1: macro-F1 0.8537 ± 0.0160 | accuracy 0.8616 ± 0.0205
+  C=2: macro-F1 0.8611 ± 0.0173 | accuracy 0.8692 ± 0.0204
+  C=4: macro-F1 0.8656 ± 0.0129 | accuracy 0.8728 ± 0.0178
+  C=8: macro-F1 0.8723 ± 0.0114 | accuracy 0.8784 ± 0.0153
 
-C escolhido: 4
-Macro-F1 (média dos folds): 0.8427 ± 0.0227
-Accuracy OOF: 0.8525 | Balanced accuracy OOF: 0.8525
+C escolhido: 8
+Macro-F1 (média dos folds): 0.8723 ± 0.0114
+Accuracy OOF: 0.8784 | Balanced accuracy OOF: 0.8644
 
 Limiar de confiança escolhido: 0.30 (margem 0.10)
-Cobertura no limiar: 0.8994
-Precisão no limiar: 0.9128
+Cobertura no limiar: 0.9251
+Precisão no limiar: 0.9150
 
 Relatório por categoria (predições out-of-fold):
                    precision    recall  f1-score   support
 
-      Alimentação       0.96      0.83      0.89      2629
-      Assinaturas       0.61      0.89      0.72       774
-Contas e serviços       0.80      0.92      0.86       738
- Despesas médicas       0.93      0.83      0.88       651
-        Habitação       0.90      0.87      0.88       498
-            Lazer       0.96      0.84      0.90      1001
-           Outros       0.83      0.76      0.79       743
-       Transporte       0.85      0.90      0.87      1642
-        Vestuário       0.75      0.84      0.79       558
+      Alimentação       0.86      0.91      0.88      2629
+      Assinaturas       0.83      0.86      0.84       774
+Contas e serviços       0.79      0.93      0.85       738
+ Despesas médicas       0.97      0.83      0.90       651
+        Habitação       0.87      0.89      0.88       498
+            Lazer       0.96      0.85      0.91      1001
+           Outros       0.90      0.76      0.82       743
+       Transporte       0.89      0.92      0.90      1642
+        Vestuário       0.90      0.83      0.87       558
 
-         accuracy                           0.85      9234
-        macro avg       0.84      0.85      0.84      9234
-     weighted avg       0.87      0.85      0.86      9234
+         accuracy                           0.88      9234
+        macro avg       0.89      0.86      0.87      9234
+     weighted avg       0.88      0.88      0.88      9234

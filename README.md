@@ -173,7 +173,7 @@ evaluate_real.py        # avalia o modelo em extratos reais (arquivos locais, ig
 ```bash
 python train_classifier.py
 ```
-Gera os artefatos em `artifacts/classifier/`: pipeline com etapa de normalização, `FeatureUnion` de TF-IDF (palavras 1–2-gramas e caracteres `char_wb` 3–5-gramas) e `LogisticRegression` (`class_weight=balanced`, `C=4`).
+Gera os artefatos em `artifacts/classifier/`: pipeline com etapa de normalização (`model_text`: `normalize_description` sem o banco recebedor em Pix/TED), `FeatureUnion` de TF-IDF (palavras 1–2-gramas e caracteres `char_wb` 3–5-gramas, `min_df=1`) e `LogisticRegression` (`class_weight=balanced`, `C=8`, escolhido na grade 0,5–8).
 
 ### Processar e classificar um extrato bancário
 Aplica o pipeline completo de duas etapas (regras de natureza + classificador de despesas + cálculo de saldo e indicadores orçamentários):
@@ -199,13 +199,13 @@ Validação cruzada de 5 dobras com `StratifiedGroupKFold` agrupada por `estabel
 
 | Métrica | Resultado |
 |---|---|
-| Macro-F1 | 0,8427 ± 0,0227 |
-| Acurácia | 0,8525 ± 0,0270 |
-| Classe mais fraca | Assinaturas (F1 ≈ 0,72) |
-| Cobertura no limiar 0.30 | 89,9% das linhas classificadas automaticamente |
-| Precisão no limiar 0.30 | 91,3% (previsões fora da dobra) |
+| Macro-F1 | 0,8723 ± 0,0114 |
+| Acurácia | 0,8784 ± 0,0153 |
+| Classe mais fraca | Outros (F1 ≈ 0,82); Assinaturas subiu de 0,72 para 0,84 |
+| Cobertura no limiar 0.30 | 92,5% das linhas classificadas automaticamente |
+| Precisão no limiar 0.30 | 91,5% (previsões fora da dobra) |
 
-A meta de macro-F1 0,85 **não foi atingida**. Para referência, a divisão anterior por estabelecimento dava macro-F1 0,69, e o 0,97 reportado antes era inflado por memorização de estabelecimentos repetidos.
+A meta de macro-F1 0,85 **foi atingida**. Antes das duas mudanças (remover o banco recebedor da entrada do modelo e `min_df=1`), o resultado era 0,8427 ± 0,0227, com Assinaturas em 0,72: o nome do banco do favorecido e o prefixo do Pix puxavam comerciantes desconhecidos para Assinaturas. As mudanças foram escolhidas em validação cruzada aninhada (seleção só nos dados internos de cada dobra), que estimou 0,869 ± 0,024 contra 0,843 ± 0,025 do modelo anterior; numa validação repetida 3×5, o ganho foi de +0,023 (IC 95% +0,015 a +0,030), positivo em 14 de 15 dobras. Para referência, a divisão anterior por estabelecimento dava macro-F1 0,69, e o 0,97 reportado antes era inflado por memorização de estabelecimentos repetidos.
 
 **Aviso:** a validação cruzada sintética não equivale ao desempenho em extratos reais.
 

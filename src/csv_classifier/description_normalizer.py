@@ -137,13 +137,29 @@ def normalize_description(text: str) -> str:
     return cleaned.strip()
 
 
+def model_text(text: str) -> str:
+    """Texto de entrada do classificador: normalize_description sem o banco recebedor.
+
+    Em transferências (Pix/TED), o que vem depois da contraparte é o banco do
+    favorecido, que não diz nada sobre o tipo de gasto. Mantém só
+    'prefixo - contraparte'. Prefixos cujo estabelecimento ocupa o resto da
+    descrição (compra no débito, boleto, débito automático) ficam inteiros.
+    Dá o mesmo resultado para o texto bruto e para o já normalizado.
+    """
+    cleaned = normalize_description(text)
+    parts = cleaned.split(" - ")
+    if len(parts) > 2 and not parts[0].startswith(_FULL_TAIL_PREFIXES):
+        cleaned = " - ".join(parts[:2])
+    return cleaned
+
+
 def normalize_texts(texts) -> list[str]:
-    """Aplica normalize_description a uma coleção (lista, Series ou ndarray).
+    """Aplica model_text a uma coleção (lista, Series ou ndarray).
 
     Valores ausentes (None, NaN) viram string vazia. Função de nível de módulo
     para ser serializável (pickle) como primeira etapa de um Pipeline sklearn.
     """
-    return [normalize_description(t if isinstance(t, str) else "") for t in texts]
+    return [model_text(t if isinstance(t, str) else "") for t in texts]
 
 
 def extract_merchant_name(description: str) -> str | None:

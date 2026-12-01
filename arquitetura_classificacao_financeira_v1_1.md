@@ -150,9 +150,9 @@ A categoria principal será a saída do primeiro classificador. A subcategoria p
 
 ### 4.3. Modelo previsto
 
-- **Normalização:** etapa `normalize` no início do `Pipeline`, removendo metadados bancários e identificadores antes da vetorização.
+- **Normalização:** etapa `normalize` no início do `Pipeline` (`model_text`), removendo metadados bancários e identificadores antes da vetorização. Em transferências (Pix/TED), mantém só `prefixo - contraparte`: o banco do favorecido não diz nada sobre o tipo de gasto e puxava comerciantes desconhecidos para Assinaturas. `normalize_description` (usada pelas regras de natureza) continua igual.
 - **Vetorização (v1.2):** `FeatureUnion` de dois `TfidfVectorizer`: n-gramas de palavras (1–2) e n-gramas de caracteres (`char_wb`, 3–5), que dão robustez a variações de grafia.
-- **Classificador:** `LogisticRegression` com `class_weight="balanced"` e `C=4`.
+- **Classificador:** `LogisticRegression` com `class_weight="balanced"` e `C=8`; os dois `TfidfVectorizer` usam `min_df=1`.
 - **Pipeline:** normalização, vetorização e Regressão Logística são encapsuladas em um único `Pipeline` para garantir que vocabulário e pesos sejam ajustados apenas com os dados de treinamento.
 - **Entrada principal:** descrição da transação, preservando o nome do estabelecimento/favorecido quando disponível.
 - **Saída:** categoria prevista, score de confiança e status da classificação.
@@ -212,7 +212,7 @@ Estados possíveis:
 | `NAO_APLICAVEL` | A movimentação não é uma despesa de consumo. |
 | `AGUARDANDO_CONFIRMACAO` | Natureza ou categoria depende de confirmação do usuário. |
 
-**Limiar padrão (v1.2):** `LIMIAR_CONFIANCA_PADRAO = 0.30`, com margem mínima de 0.10 entre as duas maiores probabilidades. Na validação cruzada (previsões fora da dobra), isso classifica automaticamente 89,9% das linhas com 91,3% de precisão; o restante vai para revisão.
+**Limiar padrão (v1.2):** `LIMIAR_CONFIANCA_PADRAO = 0.30`, com margem mínima de 0.10 entre as duas maiores probabilidades. Na validação cruzada (previsões fora da dobra), isso classifica automaticamente 92,5% das linhas com 91,5% de precisão; o restante vai para revisão.
 
 O limiar de confiança não deve ser escolhido somente por conveniência. Deve ser ajustado a partir de validação e, idealmente, de probabilidades calibradas. Os scores da Regressão Logística não devem ser interpretados automaticamente como probabilidades perfeitamente calibradas.
 
@@ -376,7 +376,7 @@ A separação dos módulos permite alterar as regras de identificação de natur
 9. Estornos devem reduzir a despesa líquida da categoria original quando houver vínculo confiável com a compra.
 10. Dados pessoais e bancários presentes nas descrições devem ser removidos da representação enviada ao classificador sempre que não forem necessários; a descrição original deve ser protegida e preservada somente para processamento/auditoria autorizados.
 
-11. **(v1.2) Métricas realistas.** A validação cruzada é `StratifiedGroupKFold` de 5 dobras agrupada por `estabelecimento`, de modo que nenhum estabelecimento aparece ao mesmo tempo no treino e no teste. Resultado: macro-F1 0,8427 ± 0,0227 e acurácia 0,8525 ± 0,0270 (a meta de 0,85 de macro-F1 não foi atingida; classe mais fraca: Assinaturas, F1 ≈ 0,72). O valor de 0,97 reportado anteriormente estava inflado por memorização de estabelecimentos repetidos.
+11. **(v1.2) Métricas realistas.** A validação cruzada é `StratifiedGroupKFold` de 5 dobras agrupada por `estabelecimento`, de modo que nenhum estabelecimento aparece ao mesmo tempo no treino e no teste. Resultado: macro-F1 0,8723 ± 0,0114 e acurácia 0,8784 ± 0,0153 (meta de 0,85 atingida; classe mais fraca: Outros, F1 ≈ 0,82). Antes de remover o banco recebedor da entrada do modelo e usar `min_df=1`, o resultado era 0,8427 ± 0,0227, com Assinaturas em 0,72; a validação cruzada aninhada estimou o ganho em +0,026. O valor de 0,97 reportado anteriormente estava inflado por memorização de estabelecimentos repetidos.
 12. **(v1.2) Holdout real minúsculo.** Em 2 extratos reais, com o dicionário desabilitado e executado uma única vez, 29 linhas chegaram ao ML: 26 foram classificadas automaticamente, com 88,5% de precisão por linha e 85,7% (12/14) por estabelecimento; 3 foram para revisão, incluindo as duas sem nenhuma evidência textual. A regra de pessoas acertou 6/6 e nenhuma linha dessas vazou para o ML. O vocabulário de estabelecimentos do gerador foi escrito já conhecendo as contrapartes do holdout (apenas termos genéricos), portanto o resultado do holdout é otimista. É uma verificação de sanidade, não um benchmark. Os arquivos reais são ignorados pelo git; `python evaluate_real.py` regenera o relatório.
 13. **(v1.2) Dados sintéticos.** Os dados de treino usam somente formatos reais de descrição do Nubank (compra no débito, boleto, Pix enviado, débito automático). O desempenho na validação cruzada sintética não equivale ao desempenho em extratos reais.
 
