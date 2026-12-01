@@ -20,6 +20,7 @@ import pandas as pd
 from csv_classifier.constants import Direcao, StatusClassificacao
 from csv_classifier.description_normalizer import (
     extract_merchant_name,
+    model_text,
     normalize_description,
     normalize_texts,
 )
@@ -132,6 +133,35 @@ class TestDescriptionNormalizer(unittest.TestCase):
             normalize_texts(["Compra no débito - X", None, float("nan")]),
             ["compra no debito - x", "", ""],
         )
+
+    def test_model_text_drops_pix_counterparty_bank(self) -> None:
+        raw = (
+            "Transferência enviada pelo Pix - FUNDACAO ARTHUR BERNARDES - "
+            "98.765.432/0001-10 - BCO DO BRASIL S.A. (0001) Agência: 432 Conta: 11111-1"
+        )
+        self.assertEqual(model_text(raw), "transferencia enviada pelo pix - fundacao arthur bernardes")
+
+    def test_model_text_same_for_raw_and_normalized(self) -> None:
+        raw = (
+            "Transferência enviada pelo Pix - CARREFOUR - 75.337.429/0001-10 - "
+            "CAIXA ECONOMICA (0104) Agência: 1 Conta: 544240901-2"
+        )
+        self.assertEqual(model_text(normalize_description(raw)), model_text(raw))
+        self.assertEqual(model_text(model_text(raw)), model_text(raw))
+
+    def test_model_text_keeps_merchant_with_internal_dash(self) -> None:
+        for raw, expected in [
+            ("Compra no débito - LOJA A - FILIAL B", "compra no debito - loja a - filial b"),
+            ("Pagamento de boleto efetuado - A - B", "pagamento de boleto efetuado - a - b"),
+            ("Débito automático - X - Y", "debito automatico - x - y"),
+            ("Transferência enviada pelo Pix - NIKE", "transferencia enviada pelo pix - nike"),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(model_text(raw), expected)
+
+    def test_normalize_texts_applies_model_text(self) -> None:
+        raw = "Transferência enviada pelo Pix - CARREFOUR - 75.337.429/0001-10 - CAIXA ECONOMICA (0104)"
+        self.assertEqual(normalize_texts([raw]), ["transferencia enviada pelo pix - carrefour"])
 
     def test_extract_merchant_name_none_cases(self) -> None:
         none_cases = [

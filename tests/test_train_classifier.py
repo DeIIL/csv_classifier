@@ -59,6 +59,13 @@ class GroupedCvTests(unittest.TestCase):
 
 
 class ModelTests(unittest.TestCase):
+    def test_vectorizers_keep_rare_terms(self):
+        # min_df=1: comerciantes que aparecem uma vez ainda geram features
+        features = tc.build_model().named_steps["features"]
+        for name, vec in features.transformer_list:
+            with self.subTest(vectorizer=name):
+                self.assertEqual(vec.min_df, 1)
+
     def test_model_accepts_raw_and_normalized(self):
         df = pd.read_csv(DATA, sep=";", encoding="utf-8-sig").sample(300, random_state=1)
         model = tc.build_model()
