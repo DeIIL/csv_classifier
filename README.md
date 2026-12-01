@@ -195,7 +195,7 @@ O comando gera automaticamente:
 
 ### Métricas
 
-Validação cruzada de 5 dobras com `StratifiedGroupKFold` agrupada por `estabelecimento` (nenhum estabelecimento aparece em treino e teste ao mesmo tempo):
+Validação cruzada de 5 dobras(folds) com `StratifiedGroupKFold` agrupada por `estabelecimento` (nenhum estabelecimento aparece em treino e teste ao mesmo tempo):
 
 | Métrica | Resultado |
 |---|---|
