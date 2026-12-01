@@ -3,10 +3,14 @@
 Uso:
     python evaluate_real.py
 
-Requer datasets/real_holdout/labels.csv (gitignored; chave;categoria;subcategoria).
+Avalia todo tests/extrato_*.csv (gitignored). Os rótulos ficam em
+datasets/real_holdout/labels.csv (gitignored; chave;categoria;subcategoria):
+quando há despesas sem rótulo, as contrapartes são acrescentadas ao fim do
+arquivo com a categoria em branco para preenchimento manual.
 Gera datasets/real_holdout/labeled.csv e artifacts/real_holdout_report.txt
 (ambos gitignored: contêm dados pessoais). Executa o pipeline com o dicionário
-desligado (resultado principal) e ligado ("dicionário vaza o holdout").
+desligado (resultado principal, por grupo de extratos) e ligado ("dicionário
+vaza o holdout").
 """
 
 from __future__ import annotations
@@ -23,15 +27,22 @@ sys.path.insert(0, str(ROOT))
 import pandas as pd
 
 from csv_classifier import identify_nature, import_statement, parse_transactions
-from csv_classifier.constants import StatusClassificacao, TratamentoFinanceiro
+from csv_classifier.constants import (
+    CATEGORIAS_DESPESA,
+    StatusClassificacao,
+    TratamentoFinanceiro,
+)
+from csv_classifier.description_normalizer import extract_merchant_name
 
 PESSOAS = "Transferências para pessoas"
 DESCONHECIDO = "DESCONHECIDO"
 
-STATEMENTS = [
-    ROOT / "tests" / "extrato_out_2026.csv",
-    ROOT / "tests" / "extrato_ago_2026.csv",
-]
+TESTS_DIR = ROOT / "tests"
+# Extratos cujas contrapartes eram conhecidas ao escrever o vocabulário do
+# gerador: o resultado neles é otimista e é reportado à parte.
+ORIGINAIS = {"extrato_out_2026.csv", "extrato_ago_2026.csv"}
+CATEGORIAS_VALIDAS = set(CATEGORIAS_DESPESA) | {PESSOAS, DESCONHECIDO}
+LABELS_HEADER = "chave;categoria;subcategoria\n"
 MODEL_PATH = ROOT / "artifacts" / "classifier" / "financial_transaction_classifier.joblib"
 MERCHANTS_PATH = ROOT / "datasets" / "reference" / "merchant_aliases.csv"
 LABELED_PATH = ROOT / "datasets" / "real_holdout" / "labeled.csv"
@@ -44,24 +55,52 @@ LABELED_COLUMNS = [
 ]
 
 
+def discover_statements(tests_dir: Path = TESTS_DIR) -> list[Path]:
+    """Todos os extratos reais em tests/ (extrato_*.csv), em ordem de nome."""
+    return sorted(Path(tests_dir).glob("extrato_*.csv"))
+
+
+def group_of(arquivo: str) -> str:
+    return "originais" if Path(arquivo).name in ORIGINAIS else "novos"
+
+
 def load_labels(path: Path = LABELS_PATH) -> dict[str, tuple[str, str | None]]:
-    """Carrega os rótulos (chave;categoria;subcategoria) do arquivo local gitignored."""
+    """Carrega os rótulos (chave;categoria;subcategoria) do arquivo local gitignored.
+
+    Linhas com categoria em branco ainda não foram rotuladas e são ignoradas.
+    """
     if not Path(path).exists():
-        sys.exit(
-            f"Arquivo de rótulos não encontrado: {path}\n"
-            "Crie-o (ele é gitignored, pois contém dados pessoais) com separador ';', "
-            "codificação utf-8 e as colunas: chave;categoria;subcategoria.\n"
-            "A chave é um trecho da descrição do extrato (sem distinção de acento/caixa); "
-            "subcategoria pode ficar vazia; use a categoria DESCONHECIDO para contrapartes "
-            "sem evidência. Exemplo:\n"
-            "  chave;categoria;subcategoria\n"
-            "  PADARIA FICTICIA;Alimentação;Padaria/Lanche\n"
-            "  Fulano de Tal;Transferências para pessoas;\n"
+        return {}
+    df = pd.read_csv(path, sep=";", dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    df = df[df["categoria"].str.strip() != ""]
+    invalidas = sorted(set(df["categoria"].str.strip()) - CATEGORIAS_VALIDAS)
+    if invalidas:
+        raise ValueError(
+            f"Categorias inválidas em {path}: {invalidas}. "
+            f"Use uma de: {sorted(CATEGORIAS_VALIDAS)}"
         )
-    df = pd.read_csv(path, sep=";", dtype=str, keep_default_na=False, encoding="utf-8")
     return {
-        r["chave"]: (r["categoria"], r["subcategoria"] or None) for _, r in df.iterrows()
+        r["chave"]: (r["categoria"].strip(), r["subcategoria"].strip() or None)
+        for _, r in df.iterrows()
     }
+
+
+def append_missing_labels(path: Path, keys: list[str]) -> int:
+    """Acrescenta 'chave;;' para cada chave ainda ausente do arquivo. Retorna quantas entraram."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    texto = path.read_text(encoding="utf-8-sig") if path.exists() else LABELS_HEADER
+    if texto and not texto.endswith("\n"):
+        texto += "\n"
+    existentes = {linha.split(";", 1)[0] for linha in texto.splitlines()[1:]}
+    novas = []
+    for k in keys:
+        k = k.replace(";", " ")
+        if k not in existentes and k not in novas:
+            novas.append(k)
+    texto += "".join(f"{k};;\n" for k in novas)
+    path.write_text(texto, encoding="utf-8")
+    return len(novas)
 
 
 def _norm(text: str) -> str:
@@ -108,6 +147,24 @@ def build_holdout(
         columns=["arquivo", "identificador", "descricao", "chave",
                  "categoria_esperada", "subcategoria_esperada"],
     )
+
+
+def missing_label_keys(
+    statements: list[Path], labels: dict[str, tuple[str, str | None]]
+) -> list[str]:
+    """Uma chave por contraparte das despesas (Etapa 2) que nenhum rótulo cobre."""
+    cobertas = [_norm(k) for k in labels]
+    faltando: list[str] = []
+    for st in statements:
+        for _, r in _stage1(Path(st)).iterrows():
+            desc = r["descricao_original"]
+            nd = _norm(desc)
+            if any(k in nd for k in cobertas):
+                continue
+            chave = extract_merchant_name(desc) or str(desc).strip()
+            faltando.append(chave)
+            cobertas.append(_norm(chave))
+    return faltando
 
 
 def _is_correct(row: pd.Series) -> bool:
@@ -167,7 +224,7 @@ def predict(holdout: pd.DataFrame, merchants_path: Path) -> pd.DataFrame:
     parts = []
     for arquivo in holdout["arquivo"].unique():
         enriched, _, _ = run_pipeline(
-            ROOT / "tests" / arquivo,
+            TESTS_DIR / arquivo,
             output_dir=None,
             model_path=MODEL_PATH,
             merchants_path=merchants_path,
@@ -192,8 +249,31 @@ def _table(pred: pd.DataFrame) -> str:
     return t.to_string(index=False)
 
 
+def scores_by_group(pred: pd.DataFrame) -> dict[str, dict]:
+    """Métricas do total e de cada grupo de extratos (originais/novos)."""
+    out = {"total": score(pred)}
+    for grupo, sub in pred.groupby(pred["arquivo"].map(group_of)):
+        out[grupo] = score(sub.reset_index(drop=True))
+    return out
+
+
 def main() -> None:
-    holdout = build_holdout(STATEMENTS, load_labels())
+    statements = discover_statements()
+    if not statements:
+        sys.exit(f"Nenhum extrato encontrado em {TESTS_DIR} (extrato_*.csv).")
+    labels = load_labels()
+    faltando = missing_label_keys(statements, labels)
+    if faltando:
+        novas = append_missing_labels(LABELS_PATH, faltando)
+        sys.exit(
+            f"{len(faltando)} contrapartes de despesas ainda sem rótulo "
+            f"({novas} acrescentadas agora ao fim de {LABELS_PATH}, com a categoria em branco).\n"
+            "Preencha a coluna categoria e rode de novo. Categorias válidas:\n  "
+            + "\n  ".join(sorted(CATEGORIAS_VALIDAS))
+            + f"\nUse {DESCONHECIDO} quando não houver como saber o tipo do gasto."
+        )
+
+    holdout = build_holdout(statements, labels)
     LABELED_PATH.parent.mkdir(parents=True, exist_ok=True)
     holdout[LABELED_COLUMNS].to_csv(
         LABELED_PATH, sep=";", index=False, encoding="utf-8"
@@ -205,10 +285,12 @@ def main() -> None:
         off = predict(holdout, empty)
     on = predict(holdout, MERCHANTS_PATH)
 
-    s_off, s_on = score(off), score(on)
-    text = "\n".join([
-        "=== Pipeline sem dicionário (resultado principal) ===",
-        str(s_off),
+    s_off, s_on = scores_by_group(off), score(on)
+    arquivos = ", ".join(f"{p.name} ({group_of(p.name)})" for p in statements)
+    linhas = [f"Extratos: {arquivos}", "", "=== Pipeline sem dicionário (resultado principal) ==="]
+    for grupo, sc in s_off.items():
+        linhas.append(f"[{grupo}] {sc}")
+    text = "\n".join(linhas + [
         "",
         _table(off),
         "",
@@ -220,7 +302,8 @@ def main() -> None:
     ])
     REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
     REPORT_PATH.write_text(text, encoding="utf-8")
-    print("dictionary off:", s_off)
+    for grupo, sc in s_off.items():
+        print(f"dictionary off [{grupo}]:", sc)
     print("dictionary on (leaks the holdout):", s_on)
     print(f"Relatório: {REPORT_PATH}")
 

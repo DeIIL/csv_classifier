@@ -13,7 +13,15 @@ sys.path.insert(0, str(ROOT))
 
 import pandas as pd
 
-from evaluate_real import build_holdout, score
+from evaluate_real import (
+    append_missing_labels,
+    build_holdout,
+    discover_statements,
+    group_of,
+    load_labels,
+    missing_label_keys,
+    score,
+)
 
 PESSOAS = "Transferências para pessoas"
 
@@ -96,6 +104,20 @@ class TestBuildHoldout(unittest.TestCase):
                 sorted(df["categoria_esperada"]), sorted(["Alimentação", PESSOAS])
             )
 
+    def test_missing_label_keys_lists_each_counterparty_once(self) -> None:
+        with tempfile.TemporaryDirectory() as t:
+            p = self._statement(Path(t), [
+                "Compra no débito - PADARIA DO ZE",
+                "Compra no débito - LOJA SEM ROTULO",
+                "Compra no débito - LOJA SEM ROTULO",
+                "Transferência enviada pelo Pix - POSTO X - 11.222.333/0001-81 - BANCO Y (0001)",
+            ])
+            keys = missing_label_keys([p], {"PADARIA DO ZE": ("Alimentação", None)})
+            self.assertEqual(keys, ["LOJA SEM ROTULO", "POSTO X"])
+            labels = {"PADARIA DO ZE": ("Alimentação", None)}
+            labels.update({k: ("Outros", None) for k in keys})
+            self.assertEqual(len(build_holdout([p], labels)), 4)
+
     def test_build_holdout_raises_on_unlabeled(self) -> None:
         with tempfile.TemporaryDirectory() as t:
             p = self._statement(Path(t), [
@@ -105,6 +127,63 @@ class TestBuildHoldout(unittest.TestCase):
             with self.assertRaises(ValueError) as ctx:
                 build_holdout([p], {"PADARIA DO ZE": ("Alimentação", None)})
             self.assertIn("LOJA SEM ROTULO", str(ctx.exception))
+
+
+class TestStatementDiscovery(unittest.TestCase):
+    def test_discover_statements_finds_all_extratos_sorted(self) -> None:
+        with tempfile.TemporaryDirectory() as t:
+            for nome in ["extrato_out_2026.csv", "extrato_set_2026.csv", "outro.csv"]:
+                (Path(t) / nome).write_text("x", encoding="utf-8")
+            self.assertEqual(
+                [p.name for p in discover_statements(Path(t))],
+                ["extrato_out_2026.csv", "extrato_set_2026.csv"],
+            )
+
+    def test_group_of_separates_original_statements(self) -> None:
+        self.assertEqual(group_of("extrato_out_2026.csv"), "originais")
+        self.assertEqual(group_of("extrato_ago_2026.csv"), "originais")
+        self.assertEqual(group_of("extrato_set_2026.csv"), "novos")
+
+
+class TestLabelsFile(unittest.TestCase):
+    HEADER = "chave;categoria;subcategoria\n"
+
+    def _write(self, path: Path, text: str) -> None:
+        path.write_text(text, encoding="utf-8")
+
+    def test_load_labels_skips_blank_category(self) -> None:
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "labels.csv"
+            self._write(p, self.HEADER + "PADARIA;Alimentação;\nLOJA NOVA;;\n")
+            self.assertEqual(load_labels(p), {"PADARIA": ("Alimentação", None)})
+
+    def test_load_labels_rejects_unknown_category(self) -> None:
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "labels.csv"
+            self._write(p, self.HEADER + "PADARIA;Alimentacao;\n")
+            with self.assertRaises(ValueError) as ctx:
+                load_labels(p)
+            self.assertIn("Alimentacao", str(ctx.exception))
+
+    def test_load_labels_missing_file_is_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as t:
+            self.assertEqual(load_labels(Path(t) / "nao_existe.csv"), {})
+
+    def test_append_missing_labels_keeps_existing_and_adds_blank_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "labels.csv"
+            self._write(p, self.HEADER + "PADARIA;Alimentação;\n")
+            append_missing_labels(p, ["LOJA NOVA", "POSTO X"])
+            self.assertEqual(
+                p.read_text(encoding="utf-8"),
+                self.HEADER + "PADARIA;Alimentação;\nLOJA NOVA;;\nPOSTO X;;\n",
+            )
+
+    def test_append_missing_labels_creates_file_with_header(self) -> None:
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "sub" / "labels.csv"
+            append_missing_labels(p, ["LOJA NOVA"])
+            self.assertEqual(p.read_text(encoding="utf-8"), self.HEADER + "LOJA NOVA;;\n")
 
 
 if __name__ == "__main__":

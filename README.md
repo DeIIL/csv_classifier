@@ -127,6 +127,7 @@ O gerador valida:
 5. A coluna `saldo_pos_transacao` é calculada a partir do saldo inicial e do fluxo de movimentações. Como o gerador não simula cheque especial ou recusa de pagamentos, alguns usuários podem apresentar saldo negativo; isso representa déficit acumulado na simulação, não uma modelagem completa de crédito/limite bancário.
 6. A base é adequada para desenvolver o fluxo da PoC e testar os algoritmos; não comprova, por si só, generalização para extratos reais de diferentes pessoas.
 7. A versão 1.0 não gera compras individuais no cartão de crédito nem parcelamentos, conforme a especificação de extrato de conta corrente. Esses dados exigiriam um arquivo de fatura separado.
+8. **Viés de vocabulário: "comércio" → Outros.** No vocabulário de estabelecimentos (`merchant_vocab.py`), termos de razão social como `COMERCIO` aparecem só nas listas de Outros (insumos profissionais e compras online): todas as 17 descrições de treino com "comercio" são de Outros. O modelo aprendeu essa associação espúria, e em extratos reais estabelecimentos de outras categorias cujo nome traz "comercio" (ex.: lanchonete ou loja de variedades) foram classificados como Outros com confiança alta, sem ir para revisão. Correção sugerida (não aplicada): distribuir sufixos de razão social (`COMERCIO`, `LTDA`, `EIRELI`, `ME`, `S.A.`) entre todas as categorias no gerador, ou neutralizá-los na normalização da entrada do modelo. A correção só pode ser validada em extratos que não tenham sido usados para encontrar o problema.
 
 ## 7. Estrutura do código
 
@@ -214,7 +215,17 @@ A meta de macro-F1 0,85 **foi atingida**. Antes das duas mudanças (remover o ba
 ```bash
 python evaluate_real.py
 ```
-Avalia dois extratos reais (arquivos ignorados pelo git, em `datasets/real_holdout/`), com o dicionário desabilitado. Resultado da execução registrada: 29 linhas chegaram ao ML; 26 foram classificadas automaticamente, com 88,5% de precisão por linha e 85,7% (12/14) por estabelecimento; 3 foram para revisão, incluindo as duas sem nenhuma evidência textual. A regra de pessoas acertou 6/6, sem vazamento para o ML. Com o dicionário ativado os números não são significativos, pois ele foi semeado com esses mesmos arquivos. O vocabulário de estabelecimentos do gerador foi escrito já conhecendo as contrapartes do holdout (apenas termos genéricos), portanto o resultado do holdout é otimista. O holdout é minúsculo: serve como verificação de sanidade, não como benchmark.
+Avalia todos os extratos reais `tests/extrato_*.csv` (ignorados pelo git), com o dicionário desabilitado. Os rótulos ficam em `datasets/real_holdout/labels.csv` (também ignorado), uma linha por contraparte: `chave;categoria;subcategoria`, onde `chave` é um trecho da descrição (sem distinção de acento/caixa) e a categoria é uma das nove, `Transferências para pessoas` ou `DESCONHECIDO` (sem evidência para saber o tipo do gasto). Para incluir um extrato novo, copie o CSV do Nubank para `tests/` e rode o script: as contrapartes sem rótulo são acrescentadas ao fim de `labels.csv` com a categoria em branco; preencha e rode de novo. O relatório separa os extratos `originais` (out e ago/2026, cujas contrapartes eram conhecidas ao escrever o vocabulário do gerador) dos `novos`, que são a medida menos otimista. `datasets/real_holdout/labeled.csv` é gerado pelo script; não o edite à mão.
+
+Resultado com os rótulos revisados em 01/12/2026 (4 extratos; dicionário desligado):
+
+| Grupo | Linhas no ML | Automáticas | Precisão por linha | Precisão por estabelecimento | Revisão | `DESCONHECIDO` → revisão | Regra de pessoas |
+|---|---|---|---|---|---|---|---|
+| Originais (out, ago) | 29 | 26 | 84,6% (22/26) | 78,6% (11/14) | 10,3% | 2/3 | 6/6 |
+| Novos (jul, nov) | 46 | 37 | 78,4% (29/37) | 71,4% (20/28) | 19,6% | 6/9 | 9/9 |
+| Total | 75 | 63 | 81,0% (51/63) | 72,2% (26/36) | 16,0% | 8/12 | 15/15 |
+
+Os extratos novos são a medida menos otimista. Nos novos, 5 dos 8 erros automáticos foram previsões "Outros" com confiança alta (viés "comércio" → Outros e ambiguidades da taxonomia, ver limitação 8) e 3 foram linhas `DESCONHECIDO` classificadas em vez de irem para revisão. Na revisão dos rótulos, compras no débito em estabelecimentos com nome de pessoa receberam a categoria da compra ou `DESCONHECIDO`: `Transferências para pessoas` vale só para Pix/TED a pessoa física. Com o dicionário ativado os números não são significativos, pois ele foi semeado com os extratos originais. O holdout é pequeno: serve como verificação de sanidade, não como benchmark.
 
 ### Executar a suíte de testes
 ```bash
