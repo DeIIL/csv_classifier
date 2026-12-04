@@ -1,7 +1,5 @@
 # CSV Classifier — Gerador de Dataset Sintético
 
-Gerador reproduzível de movimentações financeiras fictícias, seguindo a especificação `orientacao_dataset.md` (v1.0) e o formato de extrato de conta corrente inspirado no CSV do Nubank.
-
 > **Aviso:** todos os usuários, nomes, estabelecimentos, identificadores, valores e dados bancários gerados são sintéticos. Os textos imitam formatos de extrato para fins acadêmicos; não são uma cópia oficial dos padrões internos do Nubank.
 
 ## 1. O que é gerado
@@ -57,8 +55,6 @@ Esses arquivos simulam a entrada que o usuário importaria na aplicação. A cla
 - Cashback é registrado como `BENEFICIO`, investimento como `INVESTIMENTO`; nenhum dos dois é incluído no CSV de treinamento do classificador de despesas.
 - A descrição de estabelecimentos é compartilhada entre perfis para reduzir vazamento de informação do perfil.
 - As descrições seguem apenas formatos reais de extrato do Nubank; transferências a pessoas físicas (CPF mascarado ou sufixo `(Transferência enviada)`) são tratadas por regra, não pelo modelo (ver seção 8).
-
-**Anomalias controladas:** a especificação v1.0 fornecida não define quais cenários ou quantos usuários devem receber anomalias artificiais. Por isso, o gerador não injeta anomalias propositalmente nesta versão. Os históricos podem ser usados como linha de base; cenários controlados de anomalia devem ser adicionados em uma extensão posterior, com parâmetros documentados.
 
 ## 3. Instalação
 
@@ -118,17 +114,7 @@ O gerador valida:
 - existência de vinte extratos no formato de quatro colunas;
 - correspondência de quantidade de linhas entre o histórico e os extratos individuais.
 
-## 6. Limitações conhecidas da PoC
-
-1. Os dados são artificiais e não representam uma amostra estatística de clientes reais.
-2. As descrições sintéticas imitam padrões textuais, mas podem não corresponder exatamente a todas as variações oficiais de exportação do banco.
-3. Uma descrição genérica, como `Débito em conta`, não contém informação suficiente para inferir uma categoria de consumo. A aplicação real deverá solicitar confirmação quando não houver evidência textual suficiente.
-4. O extrato de conta corrente não contém necessariamente as compras detalhadas do cartão de crédito. O pagamento de fatura não deve ser tratado como uma nova despesa se as compras já tiverem sido importadas de uma fatura.
-5. A coluna `saldo_pos_transacao` é calculada a partir do saldo inicial e do fluxo de movimentações. Como o gerador não simula cheque especial ou recusa de pagamentos, alguns usuários podem apresentar saldo negativo; isso representa déficit acumulado na simulação, não uma modelagem completa de crédito/limite bancário.
-6. A base é adequada para desenvolver o fluxo da PoC e testar os algoritmos; não comprova, por si só, generalização para extratos reais de diferentes pessoas.
-7. A versão 1.0 não gera compras individuais no cartão de crédito nem parcelamentos, conforme a especificação de extrato de conta corrente. Esses dados exigiriam um arquivo de fatura separado.
-
-## 7. Estrutura do código
+## 6. Estrutura do código
 
 ```text
 src/
@@ -167,13 +153,13 @@ generate_dataset.py     # regenera o dataset sintético
 evaluate_real.py        # avalia o modelo em extratos reais (arquivos locais, ignorados)
 ```
 
-## 8. Treinamento e Classificação de Extratos (v1.2)
+## 7. Treinamento e Classificação de Extratos (v1.2)
 
 ### Treinar o classificador supervisionado
 ```bash
 python train_classifier.py
 ```
-Gera os artefatos em `artifacts/classifier/`: pipeline com etapa de normalização (`model_text`: `normalize_description` sem o banco recebedor em Pix/TED), `FeatureUnion` de TF-IDF (palavras 1–2-gramas e caracteres `char_wb` 3–5-gramas, `min_df=1`) e `LogisticRegression` (`class_weight=balanced`, `C=8`, escolhido na grade 0,5–8).
+Gera os artefatos em `artifacts/classifier/`: pipeline com etapa de normalização (`model_text`: `normalize_description` sem o banco recebedor em Pix/TED), `FeatureUnion` de TF-IDF (palavras `ngram_range(1–2)` 1-2-gramas e caracteres `char_wb` `ngram_range(3–5)` 3-5-gramas, `min_df=1`) e `LogisticRegression` (`class_weight=balanced`, `C=8`, escolhido na grade 0,5–8).
 
 ### Processar e classificar um extrato bancário
 Aplica o pipeline completo de duas etapas (regras de natureza + classificador de despesas + cálculo de saldo e indicadores orçamentários):
@@ -190,12 +176,12 @@ O comando gera automaticamente:
 ### Ordem da Etapa 2
 
 1. dicionário de estabelecimentos;
-2. regra `Transferências para pessoas` (Pix/TED enviados a pessoa física: CPF mascarado ou sufixo `(Transferência enviada)`, sem CNPJ, sem marcador empresarial no nome; nunca para `Compra no débito`);
+2. regra `Transferências para pessoas` (Pix/TED enviados a pessoa física: CPF mascarado ou sufixo `(Transferência enviada)`, sem CNPJ, sem marcador empresarial no nome, nunca para `Compra no débito`);
 3. modelo de ML, com limiar de confiança `LIMIAR_CONFIANCA_PADRAO = 0.30` (margem 0.10).
 
 ### Métricas
 
-Validação cruzada de 5 dobras com `StratifiedGroupKFold` agrupada por `estabelecimento` (nenhum estabelecimento aparece em treino e teste ao mesmo tempo):
+Validação cruzada de 5 folds com `StratifiedGroupKFold` agrupada por `estabelecimento` (nenhum estabelecimento aparece em treino e teste ao mesmo tempo):
 
 | Métrica | Resultado |
 |---|---|
@@ -203,11 +189,9 @@ Validação cruzada de 5 dobras com `StratifiedGroupKFold` agrupada por `estabel
 | Acurácia | 0,8784 ± 0,0153 |
 | Classe mais fraca | Outros (F1 ≈ 0,82); Assinaturas subiu de 0,72 para 0,84 |
 | Cobertura no limiar 0.30 | 92,5% das linhas classificadas automaticamente |
-| Precisão no limiar 0.30 | 91,5% (previsões fora da dobra) |
+| Precisão no limiar 0.30 | 91,5% (previsões fora do fold) |
 
-A meta de macro-F1 0,85 **foi atingida**. Antes das duas mudanças (remover o banco recebedor da entrada do modelo e `min_df=1`), o resultado era 0,8427 ± 0,0227, com Assinaturas em 0,72: o nome do banco do favorecido e o prefixo do Pix puxavam comerciantes desconhecidos para Assinaturas. As mudanças foram escolhidas em validação cruzada aninhada (seleção só nos dados internos de cada dobra), que estimou 0,869 ± 0,024 contra 0,843 ± 0,025 do modelo anterior; numa validação repetida 3×5, o ganho foi de +0,023 (IC 95% +0,015 a +0,030), positivo em 14 de 15 dobras. Para referência, a divisão anterior por estabelecimento dava macro-F1 0,69, e o 0,97 reportado antes era inflado por memorização de estabelecimentos repetidos.
-
-**Aviso:** a validação cruzada sintética não equivale ao desempenho em extratos reais.
+Antes das duas mudanças (remover o banco recebedor da entrada do modelo e `min_df=1`), o resultado era 0,8427 ± 0,0227, com Assinaturas em 0,72: o nome do banco do favorecido e o prefixo do Pix puxavam comerciantes desconhecidos para Assinaturas. As mudanças foram escolhidas em validação cruzada aninhada (seleção só nos dados internos de cada fold), que estimou 0,869 ± 0,024 contra 0,843 ± 0,025 do modelo anterior; numa validação repetida 3×5, o ganho foi de +0,023 (IC 95% +0,015 a +0,030), positivo em 14 de 15 folds. Para referência, a divisão anterior por estabelecimento dava macro-F1 0,69, e o 0,97 reportado antes era inflado por memorização de estabelecimentos repetidos.
 
 ### Verificação com extratos reais (holdout)
 
