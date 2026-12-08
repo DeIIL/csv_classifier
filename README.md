@@ -204,11 +204,6 @@ python evaluate_real.py
 ```
 Avalia dois extratos reais com o dicionário desabilitado. Requer arquivos locais ignorados pelo git (`tests/extrato_out_2026.csv`, `tests/extrato_ago_2026.csv` e `datasets/real_holdout/labels.csv`) e grava `datasets/real_holdout/labeled.csv` e `artifacts/real_holdout_report.txt`; sem eles, o script não pode ser executado. Resultado da execução registrada: 29 linhas chegaram ao ML; 26 foram classificadas automaticamente, com 88,5% de precisão por linha e 85,7% (12/14) por estabelecimento; 3 foram para revisão, incluindo as duas sem nenhuma evidência textual. A regra de pessoas acertou 6/6, sem vazamento para o ML. Com o dicionário ativado os números não são significativos, pois ele foi semeado com esses mesmos arquivos. O vocabulário de estabelecimentos do gerador foi escrito já conhecendo as contrapartes do holdout (apenas termos genéricos), portanto o resultado do holdout é otimista. O holdout é minúsculo: serve como verificação de sanidade, não como benchmark.
 
-### Executar a suíte de testes
-```bash
-python -m unittest discover -s tests -p "test_*.py"
-```
-
 ## 7. Exportação para o app Android
 
 ```bash
