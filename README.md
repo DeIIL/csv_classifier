@@ -1,25 +1,47 @@
-# CSV Classifier — Gerador de Dataset Sintético
+# CSV Classifier e Gerador de Dataset Sintético
 
-> **Aviso:** todos os usuários, nomes, estabelecimentos, identificadores, valores e dados bancários gerados são sintéticos. Os textos imitam formatos de extrato para fins acadêmicos; não são uma cópia oficial dos padrões internos do Nubank.
+> Todos os usuários, nomes, estabelecimentos, identificadores, valores e dados bancários gerados são sintéticos. Os textos imitam formatos de extrato para fins acadêmicos; não são uma cópia oficial dos padrões internos do Nubank.
 
-## 1. O que é gerado
-
-Ao executar o gerador, a pasta `datasets/` conterá:
+## Estrutura do código
 
 ```text
+src/
+├── dataset_generator/              # Gerador de dataset sintético (v1.0)
+│   ├── config.py                  # perfis, categorias, frequências e parâmetros
+│   ├── descriptions.py            # templates e pools compartilhados de descrições
+│   ├── generator.py               # geração dos usuários e transações
+│   └── validation.py              # verificações de consistência
+└── csv_classifier/              # Pipeline de classificação financeira (v1.2)
+    ├── constants.py               # enums de natureza, tratamento, status e constantes
+    ├── statement_importer.py      # importação flexível de extratos CSV Nubank
+    ├── transaction_parser.py      # parsing de datas/valores e normalização inicial
+    ├── description_normalizer.py  # limpeza de metadados bancários e extração de estabelecimentos
+    ├── nature_rules.py            # Etapa 1: identificação determinística de natureza contábil
+    ├── merchant_dictionary.py     # dicionário auxiliar de estabelecimentos e aliases
+    ├── person_transfer.py         # regra determinística "Transferências para pessoas" (Pix/TED a pessoa física)
+    ├── expense_classifier.py      # Etapa 2: dicionário → regra de pessoas → modelo ML
+    ├── classification_validator.py# auditoria e validação estrutural do resultado
+    ├── balance_calculator.py      # cálculo de saldo em conta e indicadores financeiros
+    └── export_results.py          # exportação de extratos enriquecidos e resumos
+
 datasets/
-├── training/
-│   └── transactions_labeled.csv   # versionado: usado pelo treinamento
 ├── reference/
-│   ├── categories.csv             # versionado
-│   └── users.csv                  # recriado, ignorado pelo git
-├── transactions.csv               # recriado, ignorado pelo git
-├── synthetic_statements/          # recriado, ignorado pelo git
-└── test/nubank_extrato_demo.csv   # recriado, ignorado pelo git
+│   ├── categories.csv             # 9 categorias oficiais e subcategorias
+│   └── merchant_aliases.csv       # catálogo referencial de aliases de estabelecimentos
+└── training/
+    └── transactions_labeled.csv  # 9.234 linhas rotuladas para treinamento
+
+artifacts/classifier/
+├── financial_transaction_classifier.joblib  # modelo usado pelo pipeline
+└── metrics.txt                              # métricas do último treinamento
+
+classify_statement.py   # pipeline principal: classifica um extrato
+train_classifier.py     # treina o modelo a partir de datasets/training/
+generate_dataset.py     # regenera o dataset sintético
+evaluate_real.py        # avalia o modelo em extratos reais (arquivos locais, ignorados)
 ```
 
-Somente `training/transactions_labeled.csv` e `reference/categories.csv` são versionados; os demais arquivos são recriados a cada execução de `generate_dataset.py` (e usados pelas suas validações), mas não são necessários para treinar nem para classificar extratos.
-
+## 1. Arquivos versionados
 ### `transactions.csv`
 
 Histórico completo e rotulado. Cada linha contém `transaction_id`, `user_id`, `perfil`, `data`, `hora`, `direcao`, `natureza`, `categoria`, `subcategoria`, `meio_pagamento`, `recurrence_id`, `related_transaction_id`, `descricao`, `valor`, `saldo_pos_transacao` e `estabelecimento` (nome canônico do estabelecimento nas despesas).
@@ -35,7 +57,7 @@ Amostras supervisionadas do primeiro classificador, com colunas `transaction_id;
 Vinte extratos individuais sem categoria, com quatro colunas no estilo do arquivo de exemplo:
 
 - `Data`: `DD/MM/AAAA`;
-- `Valor`: valor assinado e formatado em padrão brasileiro (`-123,45` para saída e `123,45` para entrada);
+- `Valor`: valor formatado em padrão brasileiro (`-123,45` para saída e `123,45` para entrada);
 - `Identificador`: identificador da transação;
 - `Descrição`: texto sintético da movimentação.
 
@@ -114,46 +136,7 @@ O gerador valida:
 - existência de vinte extratos no formato de quatro colunas;
 - correspondência de quantidade de linhas entre o histórico e os extratos individuais.
 
-## 6. Estrutura do código
-
-```text
-src/
-├── dataset_generator/              # Gerador de dataset sintético (v1.0)
-│   ├── config.py                  # perfis, categorias, frequências e parâmetros
-│   ├── descriptions.py            # templates e pools compartilhados de descrições
-│   ├── generator.py               # geração dos usuários e transações
-│   └── validation.py              # verificações de consistência
-└── csv_classifier/              # Pipeline de classificação financeira (v1.2)
-    ├── constants.py               # enums de natureza, tratamento, status e constantes
-    ├── statement_importer.py      # importação flexível de extratos CSV Nubank
-    ├── transaction_parser.py      # parsing de datas/valores e normalização inicial
-    ├── description_normalizer.py  # limpeza de metadados bancários e extração de estabelecimentos
-    ├── nature_rules.py            # Etapa 1: identificação determinística de natureza contábil
-    ├── merchant_dictionary.py     # dicionário auxiliar de estabelecimentos e aliases
-    ├── person_transfer.py         # regra determinística "Transferências para pessoas" (Pix/TED a pessoa física)
-    ├── expense_classifier.py      # Etapa 2: dicionário → regra de pessoas → modelo ML
-    ├── classification_validator.py# auditoria e validação estrutural do resultado
-    ├── balance_calculator.py      # cálculo de saldo em conta e indicadores financeiros
-    └── export_results.py          # exportação de extratos enriquecidos e resumos
-
-datasets/
-├── reference/
-│   ├── categories.csv             # 9 categorias oficiais e subcategorias
-│   └── merchant_aliases.csv       # catálogo referencial de aliases de estabelecimentos
-└── training/
-    └── transactions_labeled.csv  # 9.234 linhas rotuladas para treinamento
-
-artifacts/classifier/
-├── financial_transaction_classifier.joblib  # modelo usado pelo pipeline
-└── metrics.txt                              # métricas do último treinamento
-
-classify_statement.py   # pipeline principal: classifica um extrato
-train_classifier.py     # treina o modelo a partir de datasets/training/
-generate_dataset.py     # regenera o dataset sintético
-evaluate_real.py        # avalia o modelo em extratos reais (arquivos locais, ignorados)
-```
-
-## 7. Treinamento e Classificação de Extratos (v1.2)
+## 6. Treinamento e Classificação de Extratos (v1.2)
 
 ### Treinar o classificador supervisionado
 ```bash
